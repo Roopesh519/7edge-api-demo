@@ -1,0 +1,222 @@
+{
+  "info": {
+    "name": "7EDGE API Demo — Auth Flow",
+    "_postman_id": "7edge-api-demo-collection",
+    "description": "Demo collection for API Testing knowledge sharing session. Covers login → token capture → protected routes.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health Check",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/health" },
+        "description": "No auth needed. Verify the server is running."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response time under 500ms\", () => pm.expect(pm.response.responseTime).to.be.below(500));",
+              "pm.test(\"Status field is ok\", () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql(\"ok\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Login (Admin)",
+      "request": {
+        "method": "POST",
+        "url": { "raw": "{{baseUrl}}/auth/login" },
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"roopesh@7edge.com\",\n  \"password\": \"admin123\"\n}"
+        },
+        "description": "Login as admin. Token is auto-captured into {{token}} environment variable."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Response has token\", () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.token).to.be.a(\"string\");",
+              "  pm.environment.set(\"token\", json.token);",
+              "  console.log(\"Token captured and saved to environment\");",
+              "});",
+              "pm.test(\"User role is admin\", () => {",
+              "  pm.expect(pm.response.json().user.role).to.eql(\"admin\");",
+              "});",
+              "pm.test(\"Response time under 500ms\", () => pm.expect(pm.response.responseTime).to.be.below(500));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Get All Users (Admin only)",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/users" },
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "description": "Protected route — admin role required. Uses {{token}} captured from login."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Returns array of users\", () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.users).to.be.an(\"array\");",
+              "  pm.expect(json.count).to.be.a(\"number\");",
+              "});",
+              "pm.test(\"Passwords not exposed\", () => {",
+              "  const users = pm.response.json().users;",
+              "  users.forEach(u => pm.expect(u).to.not.have.property(\"password\"));",
+              "});",
+              "pm.test(\"Response time under 500ms\", () => pm.expect(pm.response.responseTime).to.be.below(500));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Get My Profile",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/profile" },
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "description": "Any authenticated user can access their own profile."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Profile has required fields\", () => {",
+              "  const { profile } = pm.response.json();",
+              "  pm.expect(profile.id).to.be.a(\"number\");",
+              "  pm.expect(profile.name).to.be.a(\"string\");",
+              "  pm.expect(profile.email).to.include(\"@\");",
+              "  pm.expect(profile.role).to.be.oneOf([\"admin\", \"viewer\"]);",
+              "});",
+              "pm.test(\"Password not in response\", () => {",
+              "  pm.expect(pm.response.json().profile).to.not.have.property(\"password\");",
+              "});",
+              "pm.test(\"Response time under 500ms\", () => pm.expect(pm.response.responseTime).to.be.below(500));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Logout",
+      "request": {
+        "method": "POST",
+        "url": { "raw": "{{baseUrl}}/auth/logout" },
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "description": "Authenticated logout. JWT is stateless — client should discard the token."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Logout message received\", () => {",
+              "  pm.expect(pm.response.json().message).to.include(\"Logged out\");",
+              "});",
+              "pm.environment.unset(\"token\");",
+              "console.log(\"Token cleared from environment\");"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "NEGATIVE: Login with wrong password",
+      "request": {
+        "method": "POST",
+        "url": { "raw": "{{baseUrl}}/auth/login" },
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"roopesh@7edge.com\",\n  \"password\": \"wrongpassword\"\n}"
+        },
+        "description": "Should return 401. Demonstrates negative testing."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status is 401 for wrong password\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Error message present\", () => {",
+              "  pm.expect(pm.response.json().error).to.be.a(\"string\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "NEGATIVE: Access /users without token",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/users" },
+        "description": "No auth header. Should return 401."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status is 401 without token\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Error message says no token\", () => {",
+              "  pm.expect(pm.response.json().error).to.include(\"No token\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "NEGATIVE: Viewer accessing /users (forbidden)",
+      "request": {
+        "method": "POST",
+        "url": { "raw": "{{baseUrl}}/auth/login" },
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"alice@7edge.com\",\n  \"password\": \"alice123\"\n}"
+        },
+        "description": "Login as viewer, then try to access /users. Run manually to show role-based access control."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Viewer login succeeds\", () => pm.response.to.have.status(200));",
+              "const viewerToken = pm.response.json().token;",
+              "pm.environment.set(\"viewerToken\", viewerToken);",
+              "console.log(\"Viewer token saved — now try GET /users with this token to see 403\");"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
